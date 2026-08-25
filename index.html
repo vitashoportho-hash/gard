@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نظام جرد المخزن</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f8f9fa; font-family: system-ui, -apple-system, sans-serif; }
+    .card { border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .btn-lg { border-radius: 10px; }
+  </style>
+</head>
+<body class="p-3">
+
+  <div class="container max-width-md" style="max-width: 500px;">
+    <h3 class="text-center mb-4 font-weight-bold text-primary">📦 جرد المخزن</h3>
+
+    <!-- كارت الإدخال -->
+    <div class="card p-4 mb-4">
+      <form id="inventoryForm">
+        <div class="mb-3">
+          <label class="form-label">اسم الصنف:</label>
+          <input type="text" id="itemName" class="form-control form-control-lg" list="itemsList" placeholder="اكتب اسم الصنف..." required>
+          <datalist id="itemsList"></datalist>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">الكمية المراد إضافتها:</label>
+          <input type="number" id="itemQty" class="form-control form-control-lg" value="1" min="1" required>
+        </div>
+
+        <button type="submit" class="btn btn-success btn-lg w-100 mb-2" id="submitBtn">
+          💾 حفظ / زيادة الكمية
+        </button>
+      </form>
+      <div id="alertBox" class="mt-2" style="display:none;"></div>
+    </div>
+
+    <!-- كارت عرض الأصناف المسجلة -->
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="m-0">📋 الأصناف الحالية</h5>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadItems()">تحديث 🔄</button>
+      </div>
+      <ul class="list-group list-group-flush" id="itemsDisplayList">
+        <li class="list-group-item text-center text-muted">جاري تحميل الأصناف...</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // ⚠️ ضع رابط الـ Web App الخاص بك هنا
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzxbLHRYp9eCke2LVa_BwfnpqwvZUgUYn39Vl_Rg99YvnrkKU072dH5icrEzkTrU9kN/exec";
+
+    document.addEventListener("DOMContentLoaded", () => {
+      loadItems();
+    });
+
+    // جلب قائمة الأصناف
+    async function loadItems() {
+      try {
+        let res = await fetch(`${SCRIPT_URL}?action=getItems`);
+        let data = await res.json();
+        
+        let datalist = document.getElementById("itemsList");
+        let displayList = document.getElementById("itemsDisplayList");
+        
+        datalist.innerHTML = "";
+        displayList.innerHTML = "";
+
+        if (data.items.length === 0) {
+          displayList.innerHTML = '<li class="list-group-item text-center text-muted">لا توجد أصناف مدخلة بعد</li>';
+          return;
+        }
+
+        data.items.forEach(item => {
+          // إضافة لـ DataList لسهولة الاقتراح
+          let option = document.createElement("option");
+          option.value = item.name;
+          datalist.appendChild(option);
+
+          // إضافة للقائمة المعروضة
+          let li = document.createElement("li");
+          li.className = "list-group-item d-flex justify-content-between align-items-center";
+          li.innerHTML = `
+            <div>
+              <strong>${item.name}</strong><br>
+              <small class="text-muted">${item.lastUpdate || ''}</small>
+            </div>
+            <span class="badge bg-primary rounded-pill fs-6">${item.qty}</span>
+          `;
+          displayList.appendChild(li);
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // إرسال / تحديث البيانات
+    document.getElementById("inventoryForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      
+      let submitBtn = document.getElementById("submitBtn");
+      let alertBox = document.getElementById("alertBox");
+      
+      let name = document.getElementById("itemName").value;
+      let qty = document.getElementById("itemQty").value;
+
+      submitBtn.disabled = true;
+      submitBtn.innerText = "جاري الحفظ...";
+
+      try {
+        let res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "updateItem",
+            name: name,
+            qty: qty
+          })
+        });
+
+        let result = await res.json();
+
+        alertBox.style.display = "block";
+        alertBox.className = `alert alert-${result.status === 'error' ? 'danger' : 'success'}`;
+        alertBox.innerText = result.message;
+
+        // إعادة ضبط النموذج
+        document.getElementById("itemName").value = "";
+        document.getElementById("itemQty").value = "1";
+        
+        // إعادة تحميل القائمة
+        loadItems();
+      } catch (err) {
+        alertBox.style.display = "block";
+        alertBox.className = "alert alert-danger";
+        alertBox.innerText = "حدث خطأ أثناء الاتصال!";
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = "💾 حفظ / زيادة الكمية";
+        setTimeout(() => alertBox.style.display = "none", 3000);
+      }
+    });
+  </script>
+</body>
+</html>
