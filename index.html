@@ -50,98 +50,100 @@
   </div>
 
   <script>
-    // ⚠️ ضع رابط الـ Web App الخاص بك هنا
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzxbLHRYp9eCke2LVa_BwfnpqwvZUgUYn39Vl_Rg99YvnrkKU072dH5icrEzkTrU9kN/exec";
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzxbLHRYp9eCke2LVa_BwfnpqwvZUgUYn39Vl_Rg99YvnrkKU072dH5icrEzkTrU9kN/exec";
 
-    document.addEventListener("DOMContentLoaded", () => {
-      loadItems();
-    });
+  document.addEventListener("DOMContentLoaded", () => {
+    loadItems();
+  });
 
-    // جلب قائمة الأصناف
-    async function loadItems() {
-      try {
-        let res = await fetch(`${SCRIPT_URL}?action=getItems`);
-        let data = await res.json();
-        
-        let datalist = document.getElementById("itemsList");
-        let displayList = document.getElementById("itemsDisplayList");
-        
-        datalist.innerHTML = "";
-        displayList.innerHTML = "";
+  // جلب البيانات
+  async function loadItems() {
+    let displayList = document.getElementById("itemsDisplayList");
+    let datalist = document.getElementById("itemsList");
+    
+    try {
+      let res = await fetch(`${SCRIPT_URL}?action=getItems`);
+      let data = await res.json();
+      
+      datalist.innerHTML = "";
+      displayList.innerHTML = "";
 
-        if (data.items.length === 0) {
-          displayList.innerHTML = '<li class="list-group-item text-center text-muted">لا توجد أصناف مدخلة بعد</li>';
-          return;
-        }
-
-        data.items.forEach(item => {
-          // إضافة لـ DataList لسهولة الاقتراح
-          let option = document.createElement("option");
-          option.value = item.name;
-          datalist.appendChild(option);
-
-          // إضافة للقائمة المعروضة
-          let li = document.createElement("li");
-          li.className = "list-group-item d-flex justify-content-between align-items-center";
-          li.innerHTML = `
-            <div>
-              <strong>${item.name}</strong><br>
-              <small class="text-muted">${item.lastUpdate || ''}</small>
-            </div>
-            <span class="badge bg-primary rounded-pill fs-6">${item.qty}</span>
-          `;
-          displayList.appendChild(li);
-        });
-      } catch (err) {
-        console.error(err);
+      if (!data.items || data.items.length === 0) {
+        displayList.innerHTML = '<li class="list-group-item text-center text-muted">لا توجد أصناف مدخلة بعد</li>';
+        return;
       }
+
+      data.items.forEach(item => {
+        let option = document.createElement("option");
+        option.value = item.name;
+        datalist.appendChild(option);
+
+        let li = document.createElement("li");
+        li.className = "list-group-item d-flex justify-content-between align-items-center";
+        li.innerHTML = `
+          <div>
+            <strong>${item.name}</strong><br>
+            <small class="text-muted">${item.lastUpdate || ''}</small>
+          </div>
+          <span class="badge bg-primary rounded-pill fs-6">${item.qty}</span>
+        `;
+        displayList.appendChild(li);
+      });
+    } catch (err) {
+      console.error(err);
+      displayList.innerHTML = '<li class="list-group-item text-center text-danger">فشل تحميل البيانات</li>';
     }
+  }
 
-    // إرسال / تحديث البيانات
-    document.getElementById("inventoryForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
+  // إرسال البيانات
+  document.getElementById("inventoryForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    
+    let submitBtn = document.getElementById("submitBtn");
+    let alertBox = document.getElementById("alertBox");
+    
+    let name = document.getElementById("itemName").value;
+    let qty = document.getElementById("itemQty").value;
+
+    submitBtn.disabled = true;
+    submitBtn.innerText = "جاري الحفظ...";
+
+    try {
+      // تحويل البيانات إلى URL Params لتفادي مشاكل Cors في Apps Script
+      let params = new URLSearchParams();
+      params.append("action", "updateItem");
+      params.append("name", name);
+      params.append("qty", qty);
+
+      let res = await fetch(SCRIPT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: params
+      });
+
+      let result = await res.json();
+
+      alertBox.style.display = "block";
+      alertBox.className = `alert alert-${result.status === 'error' ? 'danger' : 'success'}`;
+      alertBox.innerText = result.message;
+
+      document.getElementById("itemName").value = "";
+      document.getElementById("itemQty").value = "1";
       
-      let submitBtn = document.getElementById("submitBtn");
-      let alertBox = document.getElementById("alertBox");
-      
-      let name = document.getElementById("itemName").value;
-      let qty = document.getElementById("itemQty").value;
-
-      submitBtn.disabled = true;
-      submitBtn.innerText = "جاري الحفظ...";
-
-      try {
-        let res = await fetch(SCRIPT_URL, {
-          method: "POST",
-          body: JSON.stringify({
-            action: "updateItem",
-            name: name,
-            qty: qty
-          })
-        });
-
-        let result = await res.json();
-
-        alertBox.style.display = "block";
-        alertBox.className = `alert alert-${result.status === 'error' ? 'danger' : 'success'}`;
-        alertBox.innerText = result.message;
-
-        // إعادة ضبط النموذج
-        document.getElementById("itemName").value = "";
-        document.getElementById("itemQty").value = "1";
-        
-        // إعادة تحميل القائمة
-        loadItems();
-      } catch (err) {
-        alertBox.style.display = "block";
-        alertBox.className = "alert alert-danger";
-        alertBox.innerText = "حدث خطأ أثناء الاتصال!";
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerText = "💾 حفظ / زيادة الكمية";
-        setTimeout(() => alertBox.style.display = "none", 3000);
-      }
-    });
-  </script>
+      loadItems();
+    } catch (err) {
+      console.error(err);
+      alertBox.style.display = "block";
+      alertBox.className = "alert alert-danger";
+      alertBox.innerText = "حدث خطأ أثناء الاتصال!";
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.innerText = "💾 حفظ / زيادة الكمية";
+      setTimeout(() => alertBox.style.display = "none", 3000);
+    }
+  });
+</script>
 </body>
 </html>
